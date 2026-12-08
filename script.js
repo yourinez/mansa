@@ -358,6 +358,28 @@ class VinylDeck extends EventTarget {
 const $ = id => document.getElementById(id);
 const audio = new VinylDeck();
 const record = $('vinyl');
+const flipHint = $('flip-hint');
+const flipHintKey = 'mansa:flip-hint-seen';
+let flipHintShown = false;
+let flipHintTimer;
+
+function hideFlipHint() {
+  clearTimeout(flipHintTimer);
+  flipHint.hidden = true;
+}
+
+function showFlipHintOnce() {
+  if (flipHintShown) return;
+  flipHintShown = true;
+  try {
+    if (window.localStorage.getItem(flipHintKey)) return;
+    window.localStorage.setItem(flipHintKey, '1');
+  } catch {
+    // If storage is unavailable, the in-memory flag still covers this visit.
+  }
+  flipHint.hidden = false;
+  flipHintTimer = setTimeout(hideFlipHint, 2800);
+}
 const rotor = $('vinyl-rotor');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const state = { item: null, side: 'A', track: 0, playRequest: 0, flipping: false, flipToken: 0, screen: 'splash' };
@@ -449,6 +471,7 @@ function moveTrack(delta) {
 // Swap the image AND side-specific playlist at the invisible midpoint of the flip.
 function flipRecord(direction = 1, resume = !audio.paused, lastTrack = false, targetIndex = null) {
   if (state.flipping || !state.item) return;
+  hideFlipHint();
   resetTouch(true); state.flipping = true; state.playRequest++; audio.pause(); updateControls();
   const token = ++state.flipToken, plane = $('flip-plane');
   const half = reducedMotion.matches ? 0 : 270;
@@ -483,6 +506,7 @@ function angleAt(event) {
 }
 record.addEventListener('pointerdown', event => {
   if (event.button !== 0 || event.isPrimary === false || tactile.pointer || state.flipping) return;
+  hideFlipHint();
   event.preventDefault();
   // Unlock on pointerdown as well as the play button (iOS user-gesture policy).
   if (audio.context && audio.context.state !== 'running') audio.context.resume().catch(() => {});
@@ -581,9 +605,13 @@ function animateRecord(now) {
 
 // Screen navigation does not focus logo images (which invoked browser image outlines).
 function showScreen(id) {
-  if (id !== 'player') closeTrackList(true, false);
+  if (id !== 'player') {
+    closeTrackList(true, false);
+    hideFlipHint();
+  }
   state.screen = id;
   for (const section of document.querySelectorAll('.screen')) section.hidden = section.id !== id;
+  if (id === 'player') showFlipHintOnce();
   if (id !== 'splash') $(id).focus({ preventScroll: true });
 }
 $('splash-logo').src = APP.logo; $('small-logo').src = APP.logo;
