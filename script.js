@@ -439,8 +439,8 @@ let gestureHintTimer;
 
 function hideGestureHints() {
   clearTimeout(gestureHintTimer);
-  flipHint.hidden = true;
-  rotateHint.hidden = true;
+  flipHint.setAttribute('hidden', '');
+  rotateHint.setAttribute('hidden', '');
 }
 
 function showGestureHintsOnce() {
@@ -449,8 +449,9 @@ function showGestureHintsOnce() {
   const reveal = () => {
     if (gestureHintsShown || state.screen !== 'player' || state.item !== album) return;
     gestureHintsShown = true;
-    flipHint.hidden = false;
-    rotateHint.hidden = false;
+    // SVG elements do not reflect the HTML .hidden property to the attribute.
+    flipHint.removeAttribute('hidden');
+    rotateHint.removeAttribute('hidden');
     gestureHintTimer = setTimeout(hideGestureHints, 2200);
   };
   // Count the display time after the first side is ready to paint.
