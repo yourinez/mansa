@@ -762,6 +762,7 @@ const sheet = $('track-dialog');
 const sheetContent = $('sheet-content');
 const sheetScroll = $('sheet-tracks');
 let sheetRows = [], sheetCloseTimer = null, sheetDrag = null, suppressSheetClickUntil = 0;
+let sheetOpenedWithPointer = false;
 function updateSheetCurrent() {
   for (const row of sheetRows) row.button.setAttribute('aria-current', String(row.side === state.side && row.index === state.track));
 }
@@ -788,8 +789,9 @@ function renderTrackList() {
   }
   updateSheetCurrent();
 }
-function openTrackList() {
+function openTrackList(event) {
   if (state.screen !== 'player' || state.flipping || !allTracks(state.item).length) return;
+  sheetOpenedWithPointer = Boolean(event?.detail || event?.pointerType);
   clearTimeout(sheetCloseTimer); sheetCloseTimer = null;
   renderTrackList();
   if (!sheet.open) sheet.showModal();
@@ -812,7 +814,9 @@ function closeTrackList(immediate = false, restoreFocus = true) {
     sheetCloseTimer = null;
     if (sheet.open) sheet.close();
     if (restoreFocus && state.screen === 'player') {
-      ($('show-tracks').disabled ? $('player') : $('show-tracks')).focus({ preventScroll: true });
+      const opener = $('show-tracks');
+      const focusTarget = sheetOpenedWithPointer || opener.disabled ? $('player') : opener;
+      focusTarget.focus({ preventScroll: true });
     }
   };
   if (immediate || reducedMotion.matches) finish();
