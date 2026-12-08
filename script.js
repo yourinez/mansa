@@ -428,26 +428,25 @@ try { if (window.navigator?.audioSession) window.navigator.audioSession.type = '
 const audio = new VinylDeck(mediaSession ? $('audio') : null);
 const record = $('vinyl');
 const flipHint = $('flip-hint');
-const flipHintKey = 'mansa:flip-hint-seen';
-let flipHintShown = false;
-let flipHintTimer;
+const rotateHint = $('rotate-hint');
+let gestureHintsShown = false;
+let gestureHintTimer;
 
-function hideFlipHint() {
-  clearTimeout(flipHintTimer);
+function hideGestureHints() {
+  clearTimeout(gestureHintTimer);
   flipHint.hidden = true;
+  rotateHint.hidden = true;
 }
 
-function showFlipHintOnce() {
-  if (flipHintShown) return;
-  flipHintShown = true;
-  try {
-    if (window.localStorage.getItem(flipHintKey)) return;
-    window.localStorage.setItem(flipHintKey, '1');
-  } catch {
-    // If storage is unavailable, the in-memory flag still covers this visit.
-  }
+function showGestureHintsOnce() {
+  if (gestureHintsShown) return;
+  gestureHintsShown = true;
   flipHint.hidden = false;
-  flipHintTimer = setTimeout(hideFlipHint, 2800);
+  gestureHintTimer = setTimeout(() => {
+    flipHint.hidden = true;
+    rotateHint.hidden = false;
+    gestureHintTimer = setTimeout(hideGestureHints, 2200);
+  }, 2200);
 }
 const rotors = { A: $('vinyl-rotor-a'), B: $('vinyl-rotor-b') };
 const vinylImages = { A: $('vinyl-image-a'), B: $('vinyl-image-b') };
@@ -565,7 +564,7 @@ function prepareRecordFaces(item) {
 
 function flipRecord(direction = 1, resume = !audio.paused, lastTrack = false, targetIndex = null) {
   if (state.flipping || !state.item) return;
-  hideFlipHint();
+  hideGestureHints();
   const nextSide = state.side === 'A' ? 'B' : 'A';
   const fromAngle = state.side === 'B' ? 180 : 0;
   const turn = direction * 180;
@@ -616,7 +615,7 @@ function angleAt(event) {
 }
 record.addEventListener('pointerdown', event => {
   if (event.button !== 0 || event.isPrimary === false || tactile.pointer || state.flipping) return;
-  hideFlipHint();
+  hideGestureHints();
   event.preventDefault();
   // Unlock on pointerdown as well as the play button (iOS user-gesture policy).
   if (audio.context && audio.context.state !== 'running') audio.context.resume().catch(() => {});
@@ -718,13 +717,19 @@ function showScreen(id) {
   if (id !== 'player') {
     if (mediaSession) { mediaSession.metadata = null; mediaSession.playbackState = 'none'; }
     closeTrackList(true, false);
-    hideFlipHint();
+    hideGestureHints();
   }
   state.screen = id;
   for (const section of document.querySelectorAll('.screen')) section.hidden = section.id !== id;
-  if (id === 'player') showFlipHintOnce();
+  if (id === 'player') showGestureHintsOnce();
   if (id !== 'splash') $(id).focus({ preventScroll: true });
 }
+window.addEventListener('pageshow', event => {
+  if (!event.persisted) return;
+  hideGestureHints();
+  gestureHintsShown = false;
+  if (state.screen === 'player') showGestureHintsOnce();
+});
 $('splash-logo').src = APP.logo; $('small-logo').src = APP.logo;
 let releaseOpening = false;
 APP.items.forEach(item => {
