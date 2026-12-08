@@ -505,7 +505,6 @@ function loadTrack(index) {
   }
   $('now-title').textContent = track ? (track.title || `TRACK ${track.number}`) : item.title;
   $('artist').textContent = track?.artist || '';
-  $('track-number').textContent = track ? `${String(index + 1).padStart(2, '0')} / ${String(tracks.length).padStart(2, '0')}` : '';
   $('vinyl-image').src = state.side === 'B' && item.vinylB ? item.vinylB : item.vinyl;
   $('vinyl-image').alt = `${item.title} SIDE ${state.side} LP`;
   $('status').textContent = track ? '' : '음원 준비 중';
