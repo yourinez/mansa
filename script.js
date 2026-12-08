@@ -760,16 +760,20 @@ $('enter').onclick = enterLibrary; splashTimer = setTimeout(enterLibrary, 2000);
 $('back').onclick = () => { cancelFlip(); state.playRequest++; resetTouch(true); audio.pause(); showScreen('selection'); };
 $('play').onclick = togglePlayback;
 $('previous').onclick = () => moveTrack(-1); $('next').onclick = () => moveTrack(1);
+function setMediaAction(session, action, handler) {
+  try { session.setActionHandler(action, handler); } catch { /* Action unavailable on this platform. */ }
+}
+function registerLockScreenTrackActions(session) {
+  // Register once the native audio is Now Playing, when Safari chooses its buttons.
+  setMediaAction(session, 'seekbackward', null);
+  setMediaAction(session, 'seekforward', null);
+  setMediaAction(session, 'previoustrack', () => moveTrack(-1));
+  setMediaAction(session, 'nexttrack', () => moveTrack(1));
+}
 if (mediaSession) {
-  for (const [action, handler] of Object.entries({
-    play: () => { if (audio.paused && state.screen === 'player') play(); },
-    pause: () => { state.playRequest++; audio.pause(); },
-    previoustrack: () => moveTrack(-1),
-    nexttrack: () => moveTrack(1),
-    seekto: ({ seekTime }) => { if (Number.isFinite(seekTime)) audio.currentTime = seekTime; },
-  })) {
-    try { mediaSession.setActionHandler(action, handler); } catch { /* Action unavailable on this platform. */ }
-  }
+  setMediaAction(mediaSession, 'play', () => { if (audio.paused && state.screen === 'player') play(); });
+  setMediaAction(mediaSession, 'pause', () => { state.playRequest++; audio.pause(); });
+  audio.addEventListener('playing', () => registerLockScreenTrackActions(mediaSession));
 }
 $('seek').oninput = event => {
   if (!state.flipping && Number.isFinite(audio.duration)) { resetTouch(); audio.currentTime = event.target.value / 1000 * audio.duration; updateProgress(); }
