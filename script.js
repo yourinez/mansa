@@ -476,7 +476,7 @@ function cancelFlip() {
   $('flip-plane').style.transition = 'none'; $('flip-plane').style.transform = 'rotateY(0deg)';
 }
 
-// Gesture arbitration: tap <500ms; rubbing starts before hold; hold then swipe flips.
+// Choose the gesture zone at touchdown so a scratch can cross the label safely.
 function angleAt(event) {
   const rect = record.getBoundingClientRect();
   return Math.atan2(event.clientY - rect.top - rect.height / 2, event.clientX - rect.left - rect.width / 2);
@@ -487,8 +487,12 @@ record.addEventListener('pointerdown', event => {
   // Unlock on pointerdown as well as the play button (iOS user-gesture policy).
   if (audio.context && audio.context.state !== 'running') audio.context.resume().catch(() => {});
   const now = performance.now();
+  const rect = record.getBoundingClientRect();
+  const labelRadius = rect.width / 6;
+  const onLabel = Math.hypot(event.clientX - rect.left - rect.width / 2,
+    event.clientY - rect.top - rect.height / 2) <= labelRadius;
   tactile.pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, start: now,
-    time: now, angle: angleAt(event), maxDistance: 0, mode: 'pending', resume: !audio.paused };
+    time: now, angle: angleAt(event), maxDistance: 0, mode: 'pending', onLabel, resume: !audio.paused };
   record.setPointerCapture(event.pointerId);
 });
 record.addEventListener('pointermove', event => {
@@ -496,17 +500,14 @@ record.addEventListener('pointermove', event => {
   if (!pointer || pointer.id !== event.pointerId) return;
   event.preventDefault();
   const now = performance.now(), dx = event.clientX - pointer.x, dy = event.clientY - pointer.y;
-  // A movement that already became a rub can never turn into a flip later.
-  if (pointer.mode === 'pending' && now - pointer.start >= TOUCH.holdMs && pointer.maxDistance <= TOUCH.slop) pointer.mode = 'armed';
   pointer.maxDistance = Math.max(pointer.maxDistance, Math.hypot(dx, dy));
-  if (pointer.mode === 'pending' && pointer.maxDistance > TOUCH.slop) pointer.mode = 'rub';
-  if (pointer.mode === 'armed') {
-    const threshold = Math.max(72, $('player').clientWidth * .22);
+  if (pointer.mode === 'pending' && pointer.maxDistance > TOUCH.slop) pointer.mode = pointer.onLabel ? 'label' : 'rub';
+  if (pointer.mode === 'label') {
+    const threshold = Math.max(32, $('player').clientWidth * .11);
     if (Math.abs(dx) >= threshold && Math.abs(dx) > Math.abs(dy) * 1.4) {
       const direction = dx > 0 ? 1 : -1;
       resetTouch(); flipRecord(direction); return;
     }
-    if (Math.abs(dy) > 30 && Math.abs(dy) > Math.abs(dx)) pointer.mode = 'rub';
   }
   const angle = angleAt(event), delta = Math.atan2(Math.sin(angle - pointer.angle), Math.cos(angle - pointer.angle));
   if (pointer.mode === 'rub') {
@@ -531,8 +532,15 @@ record.addEventListener('pointerup', event => {
   const pointer = tactile.pointer;
   if (!pointer || pointer.id !== event.pointerId) return;
   const isTap = pointer.mode === 'pending' && pointer.maxDistance <= TOUCH.slop && performance.now() - pointer.start < TOUCH.holdMs;
+  const startFromRub = pointer.mode === 'rub' && audio.paused && !!tracksFor()[state.track];
+  if (startFromRub && pointer.scrubStarted) {
+    // Keep the final PCM target and coast into playback without seeking or reloading.
+    pointer.resume = true;
+    setPlaying(true);
+  }
   resetTouch();
   if (isTap) togglePlayback();
+  else if (startFromRub && !pointer.scrubStarted) play();
 });
 for (const event of ['pointercancel', 'lostpointercapture']) record.addEventListener(event, e => {
   if (tactile.pointer?.id === e.pointerId) resetTouch();
@@ -579,6 +587,7 @@ function showScreen(id) {
   if (id !== 'splash') $(id).focus({ preventScroll: true });
 }
 $('splash-logo').src = APP.logo; $('small-logo').src = APP.logo;
+let releaseOpening = false;
 APP.items.forEach(item => {
   const button = document.createElement('button'); button.className = 'release';
   button.setAttribute('aria-label', `${item.title} 선택`);
@@ -589,7 +598,20 @@ APP.items.forEach(item => {
   const label = document.createElement('div'); label.className = 'release-label';
   const title = document.createElement('h2'); title.textContent = item.title;
   label.append(title); button.append(art, label);
-  button.onclick = () => { cancelFlip(); state.item = item; state.side = 'A'; loadTrack(0); showScreen('player'); };
+  button.onclick = event => {
+    if (releaseOpening) return;
+    const open = () => {
+      releaseOpening = false;
+      cancelFlip(); state.item = item; state.side = 'A'; loadTrack(0); showScreen('player');
+      button.classList.remove('is-opening');
+    };
+    const pointerActivation = event?.detail > 0 || ['mouse', 'touch', 'pen'].includes(event?.pointerType);
+    if (pointerActivation && !reducedMotion.matches) {
+      releaseOpening = true;
+      button.classList.add('is-opening');
+      setTimeout(open, 240);
+    } else open();
+  };
   $('releases').append(button);
 });
 let splashTimer;
