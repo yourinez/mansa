@@ -47,6 +47,7 @@ button:focus-visible, input:focus-visible, .vinyl:focus-visible { outline: 2px s
 /* Player-only layout: preserve the disc diameter when vertical room permits. */
 .player {
   --lp-zone: 55%; --lp-cap: 79.75dvh; --transport-gap: 17px;
+  --controls-room: 330px; --play-drop: 14px; --volume-drop: 12px;
   display: flex; flex-direction: column; position: relative;
 }
 .player-header { position: absolute; top: env(safe-area-inset-top); left: env(safe-area-inset-left, 0px); z-index: 3; padding: 17px 5px 0; pointer-events: none; }
@@ -55,7 +56,7 @@ button:focus-visible, input:focus-visible, .vinyl:focus-visible { outline: 2px s
 .icon-button:active { transform: scale(.92); }
 .icon-button svg { width: 27px; height: 27px; fill: currentColor; }
 .player-header svg { width: 26px; height: 26px; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-.vinyl-stage { flex: 0 0 min(var(--lp-zone), calc(100% - 294px - env(safe-area-inset-bottom))); min-height: 0; position: relative; overflow: hidden; perspective: 1300px; }
+.vinyl-stage { flex: 0 0 min(var(--lp-zone), calc(100% - var(--controls-room) - env(safe-area-inset-bottom))); min-height: 0; position: relative; overflow: hidden; perspective: 1300px; }
 .vinyl { position: absolute; width: 170%; max-width: var(--lp-cap); aspect-ratio: 1; left: 50%; transform: translateX(-50%); bottom: 8px; perspective: 1300px; touch-action: none; border-radius: 50%; cursor: grab; -webkit-user-select: none; user-select: none; }
 .vinyl.is-touching { cursor: grabbing; }
 .vinyl-stage:has(.vinyl:focus-visible) { outline: 2px solid var(--accent); outline-offset: -5px; }
@@ -118,7 +119,7 @@ input[type=range]::-moz-range-progress { height: 3px; background: var(--ink); }
 input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 0; border-radius: 50%; background: var(--ink); }
 input:disabled { opacity: .35; cursor: default; }
 .times { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.transport { display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 250px; margin: calc(var(--transport-gap) + clamp(8px, 1.4dvh, 12px)) auto 0; flex-shrink: 0; }
+.transport { display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 250px; margin: calc(var(--transport-gap) + clamp(8px, 1.4dvh, 12px) + var(--play-drop)) auto 0; flex-shrink: 0; }
 .transport .icon-button { width: 48px; height: 48px; }
 .transport .icon-button svg { width: 24px; height: 24px; }
 .transport .play { width: 58px; height: 58px; }
@@ -134,14 +135,14 @@ input:disabled { opacity: .35; cursor: default; }
   .library-header { margin-bottom: 56px; }
   .releases { gap: 28px; }
   .player-panel { padding-top: 22px; }
-  .player { --transport-gap: 13px; }
+  .player { --transport-gap: 13px; --controls-room: 322px; --play-drop: 11px; --volume-drop: 9px; }
   .transport .play { height: 52px; }
 }
 @media (max-height: 650px) { .player { --lp-zone: 50%; --lp-cap: 72.5dvh; } .vinyl { width: 160%; } }
 @media (prefers-reduced-motion: reduce) { .screen { animation: none; } .release-vinyl { transition: none; } }
 
 /* Master gain is independent of the PCM transport and scratch envelope. */
-.volume-control { display: flex; align-items: center; gap: 14px; margin-top: calc((var(--transport-gap) + 4px) * 1.2 + 6px); height: 36px; flex-shrink: 0; color: var(--muted); }
+.volume-control { display: flex; align-items: center; gap: 14px; margin-top: calc((var(--transport-gap) + 4px) * 1.2 + 6px + var(--volume-drop)); height: 36px; flex-shrink: 0; color: var(--muted); }
 .volume-control svg { width: 20px; height: 20px; flex-shrink: 0; fill: currentColor; }
 .volume-control svg:first-child { width: 17px; }
 .volume-control input { flex: 1; min-width: 0; height: 32px; }
@@ -170,5 +171,9 @@ input:disabled { opacity: .35; cursor: default; }
 .sheet-track[aria-current="true"] .sheet-track-title, .sheet-track[aria-current="true"] .sheet-track-number { color: var(--accent); font-weight: 600; }
 .sheet-track:focus-visible { outline-offset: -2px; }
 @media (max-height: 740px) { .volume-control { height: 32px; } }
-@media (max-height: 650px) { .transport .play { height: 48px; } .volume-control { height: 30px; } }
+@media (max-height: 650px) {
+  .player { --controls-room: 307px; --play-drop: 9px; --volume-drop: 7px; }
+  .transport .play { height: 48px; }
+  .volume-control { height: 30px; }
+}
 @media (prefers-reduced-motion: reduce) { .track-dialog { transition: none; } }
