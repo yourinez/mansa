@@ -502,7 +502,11 @@ function loadTrack(index) {
   if (mediaSession && window.MediaMetadata) {
     mediaSession.metadata = track ? new window.MediaMetadata({
       title: track.title || `TRACK ${track.number}`, artist: track.artist || '', album: item.title,
-      artwork: [{ src: new URL(item.cover, document.baseURI).href, type: 'image/png' }],
+      // Small, square copies of the jacket for the system media card.
+      artwork: [256, 512].map(size => ({
+        src: new URL(`assets/artwork/${item.id}-cover-${size}.jpg`, document.baseURI).href,
+        sizes: `${size}x${size}`, type: 'image/jpeg',
+      })),
     }) : null;
   }
   $('now-title').textContent = track ? (track.title || `TRACK ${track.number}`) : item.title;
