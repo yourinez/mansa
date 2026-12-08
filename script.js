@@ -1,9 +1,13 @@
 // Local assets and supplied record-label spellings. Do not rename the source files.
 const APP = {
   "logo": "만사특선 로고.png",
+  "webLogo": "assets/web/logo.webp",
   "items": [
     {
       "id": "love",
+      "webCover": "assets/web/love-cover.webp",
+      "webVinyl": "assets/web/love-lp-a.webp",
+      "webVinylB": "assets/web/love-lp-b.webp",
       "title": "애정특선",
       "cover": "애정특선 표지.png",
       "vinyl": "애정특선 lp A.png",
@@ -105,6 +109,7 @@ const APP = {
     },
     {
       "id": "fortune",
+      "webCover": "assets/web/fortune-cover.webp",
       "title": "재물특선",
       "cover": "02_재물특선/재물특선 표지.png",
       "vinyl": "02_재물특선/재물특선 lp A.png",
@@ -440,10 +445,17 @@ function hideGestureHints() {
 
 function showGestureHintsOnce() {
   if (gestureHintsShown) return;
-  gestureHintsShown = true;
-  flipHint.hidden = false;
-  rotateHint.hidden = false;
-  gestureHintTimer = setTimeout(hideGestureHints, 6000);
+  const album = state.item;
+  const reveal = () => {
+    if (gestureHintsShown || state.screen !== 'player' || state.item !== album) return;
+    gestureHintsShown = true;
+    flipHint.hidden = false;
+    rotateHint.hidden = false;
+    gestureHintTimer = setTimeout(hideGestureHints, 2200);
+  };
+  // Count the display time after the first side is ready to paint.
+  if (faceReady.A) faceReady.A.then(reveal);
+  else reveal();
 }
 const rotors = { A: $('vinyl-rotor-a'), B: $('vinyl-rotor-b') };
 const vinylImages = { A: $('vinyl-image-a'), B: $('vinyl-image-b') };
@@ -544,13 +556,25 @@ function moveTrack(delta) {
 }
 
 // Pre-decode both faces on album entry so a flip only animates a transform.
+function setArtwork(image, original, optimized) {
+  const preferred = optimized || original;
+  if ([original, preferred].includes(image.getAttribute('src'))) return;
+  image.onerror = optimized ? () => {
+    image.onerror = null;
+    image.src = original;
+  } : null;
+  image.src = preferred;
+}
+
 function prepareRecordFaces(item) {
-  const sources = { A: item.vinyl, B: item.vinylB || item.vinyl };
+  const sources = { A: [item.vinyl, item.webVinyl], B: [item.vinylB || item.vinyl, item.webVinylB || (!item.vinylB ? item.webVinyl : null)] };
   for (const side of ['A', 'B']) {
     const image = vinylImages[side];
     rotors[side].style.transform = 'rotate(0deg)';
-    if (image.getAttribute('src') === sources[side]) continue;
-    image.src = sources[side];
+    const previous = image.getAttribute('src');
+    image.fetchPriority = side === 'A' ? 'high' : 'low';
+    setArtwork(image, ...sources[side]);
+    if (image.getAttribute('src') === previous) continue;
     if (!image.decode) continue;
     const pending = image.decode().catch(() => {}).finally(() => {
       if (faceReady[side] === pending) faceReady[side] = null;
@@ -725,14 +749,17 @@ window.addEventListener('pageshow', event => {
   gestureHintsShown = false;
   if (state.screen === 'player') showGestureHintsOnce();
 });
-$('splash-logo').src = APP.logo; $('small-logo').src = APP.logo;
+setArtwork($('splash-logo'), APP.logo, APP.webLogo);
+setArtwork($('small-logo'), APP.logo, APP.webLogo);
 let releaseOpening = false;
 APP.items.forEach(item => {
   const button = document.createElement('button'); button.className = 'release';
   button.setAttribute('aria-label', `${item.title} 선택`);
   const art = document.createElement('div'); art.className = 'release-art';
-  const vinyl = document.createElement('img'); vinyl.className = 'release-vinyl'; vinyl.src = item.vinyl; vinyl.alt = '';
-  const cover = document.createElement('img'); cover.className = 'release-cover'; cover.src = item.cover; cover.alt = `${item.title} 표지`;
+  const vinyl = document.createElement('img'); vinyl.className = 'release-vinyl'; vinyl.alt = '';
+  vinyl.fetchPriority = 'low'; vinyl.decoding = 'async'; setArtwork(vinyl, item.vinyl, item.webVinyl);
+  const cover = document.createElement('img'); cover.className = 'release-cover'; cover.alt = `${item.title} 표지`;
+  cover.decoding = 'async'; setArtwork(cover, item.cover, item.webCover);
   art.append(vinyl, cover);
   const label = document.createElement('div'); label.className = 'release-label';
   const title = document.createElement('h2'); title.textContent = item.title;
