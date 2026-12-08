@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#faf9f7">
   <title>제작소만사특선레코오드</title>
   <meta property="og:title" content="제작소만사특선레코오드">
-  <link rel="stylesheet" href="style.css?v=panel-spacing">
-  <script src="script.js?v=panel-spacing" defer></script>
+  <link rel="stylesheet" href="style.css?v=two-sided-lp">
+  <script src="script.js?v=two-sided-lp" defer></script>
 </head>
 <body>
 <!-- Three screens share one portrait viewport. Hidden screens are not focusable. -->
@@ -29,9 +29,14 @@
     <div class="vinyl-stage">
       <div id="vinyl" class="vinyl" tabindex="0" role="button" aria-label="LP 재생 및 일시정지. 중앙 라벨을 옆으로 밀면 면 전환" aria-keyshortcuts="Space Enter F">
         <div id="flip-plane" class="flip-plane">
-          <div id="vinyl-rotor" class="vinyl-rotor"><img id="vinyl-image" alt="" draggable="false"></div>
-          <span class="vinyl-light" aria-hidden="true"></span>
-          <span class="spindle" aria-hidden="true"></span>
+          <div class="vinyl-face" aria-hidden="true">
+            <div id="vinyl-rotor-a" class="vinyl-rotor"><img id="vinyl-image-a" alt="" draggable="false"></div>
+            <span class="vinyl-light"></span><span class="spindle"></span>
+          </div>
+          <div class="vinyl-face vinyl-face-back" aria-hidden="true">
+            <div id="vinyl-rotor-b" class="vinyl-rotor"><img id="vinyl-image-b" alt="" draggable="false"></div>
+            <span class="vinyl-light"></span><span class="spindle"></span>
+          </div>
         </div>
         <div id="flip-hint" class="flip-hint" aria-hidden="true" hidden>
           <span class="flip-hint-motion">

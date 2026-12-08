@@ -449,7 +449,9 @@ function showFlipHintOnce() {
   flipHint.hidden = false;
   flipHintTimer = setTimeout(hideFlipHint, 2800);
 }
-const rotor = $('vinyl-rotor');
+const rotors = { A: $('vinyl-rotor-a'), B: $('vinyl-rotor-b') };
+const vinylImages = { A: $('vinyl-image-a'), B: $('vinyl-image-b') };
+const faceReady = { A: null, B: null };
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const state = { item: null, side: 'A', track: 0, playRequest: 0, flipping: false, flipToken: 0, screen: 'splash' };
 // Keep the existing idle rotation; manual groove travel is 1.8 seconds per turn.
@@ -505,8 +507,6 @@ function loadTrack(index) {
   }
   $('now-title').textContent = track ? (track.title || `TRACK ${track.number}`) : item.title;
   $('artist').textContent = track?.artist || '';
-  $('vinyl-image').src = state.side === 'B' && item.vinylB ? item.vinylB : item.vinyl;
-  $('vinyl-image').alt = `${item.title} SIDE ${state.side} LP`;
   $('status').textContent = track ? '' : '음원 준비 중';
   if (track) audio.src = track.audio;
   else audio.removeAttribute('src');
@@ -543,38 +543,62 @@ function moveTrack(delta) {
   else if (delta < 0 && state.side === 'B' && tracksFor(state.item, 'A').length) flipRecord(-1, wasPlaying, true);
 }
 
-// Swap the image AND side-specific playlist at the invisible midpoint of the flip.
+// Pre-decode both faces on album entry so a flip only animates a transform.
+function prepareRecordFaces(item) {
+  const sources = { A: item.vinyl, B: item.vinylB || item.vinyl };
+  for (const side of ['A', 'B']) {
+    const image = vinylImages[side];
+    rotors[side].style.transform = 'rotate(0deg)';
+    if (image.getAttribute('src') === sources[side]) continue;
+    image.src = sources[side];
+    if (!image.decode) continue;
+    const pending = image.decode().catch(() => {}).finally(() => {
+      if (faceReady[side] === pending) faceReady[side] = null;
+    });
+    faceReady[side] = pending;
+  }
+}
+
 function flipRecord(direction = 1, resume = !audio.paused, lastTrack = false, targetIndex = null) {
   if (state.flipping || !state.item) return;
   hideFlipHint();
-  if (document.hidden) {
-    state.side = state.side === 'A' ? 'B' : 'A';
-    loadTrack(targetIndex ?? (lastTrack ? Math.max(0, tracksFor().length - 1) : 0));
+  const nextSide = state.side === 'A' ? 'B' : 'A';
+  const fromAngle = state.side === 'B' ? 180 : 0;
+  const turn = direction * 180;
+  const plane = $('flip-plane');
+  const swapTracks = () => {
+    state.side = nextSide;
     tactile.angle = 0;
+    loadTrack(targetIndex ?? (lastTrack ? Math.max(0, tracksFor().length - 1) : 0));
     if (resume && tracksFor().length) play();
-    return;
-  }
-  resetTouch(true); state.flipping = true; state.playRequest++; audio.pause(); updateControls();
-  const token = ++state.flipToken, plane = $('flip-plane');
-  const half = reducedMotion.matches ? 0 : 270;
-  plane.style.transition = half ? `transform ${half}ms ease-in` : 'none';
-  plane.style.transform = `rotateY(${direction * 90}deg)`;
-  setTimeout(() => {
-    if (token !== state.flipToken) return;
-    state.side = state.side === 'A' ? 'B' : 'A';
-    loadTrack(targetIndex ?? (lastTrack ? Math.max(0, tracksFor().length - 1) : 0));
-    tactile.angle = 0;
+  };
+  const settleFace = () => {
     plane.style.transition = 'none';
-    plane.style.transform = `rotateY(${-direction * 90}deg)`;
-    void plane.offsetWidth;
-    plane.style.transition = half ? `transform ${half}ms ease-out` : 'none';
-    plane.style.transform = 'rotateY(0deg)';
-    if (resume && tracksFor().length) play();
+    plane.style.transform = `rotateY(${nextSide === 'B' ? 180 : 0}deg)`;
+  };
+  rotors[nextSide].style.transform = 'rotate(0deg)';
+  if (document.hidden || reducedMotion.matches) {
+    settleFace(); swapTracks(); return;
+  }
+  state.flipping = true;
+  const token = ++state.flipToken;
+  updateControls();
+  const half = 270;
+  const start = () => {
+    if (token !== state.flipToken) return;
+    // Each face keeps its own image. CSS hides the far face throughout the turn.
+    plane.style.transition = `transform ${half * 2}ms cubic-bezier(.45, 0, .55, 1)`;
+    plane.style.transform = `rotateY(${fromAngle + turn}deg)`;
+    setTimeout(() => {
+      if (token === state.flipToken) swapTracks();
+    }, half);
     setTimeout(() => {
       if (token !== state.flipToken) return;
-      state.flipping = false; plane.style.transition = ''; updateControls();
-    }, half);
-  }, half);
+      settleFace(); state.flipping = false; updateControls();
+    }, half * 2);
+  };
+  if (faceReady[nextSide]) faceReady[nextSide].then(start);
+  else start();
 }
 function cancelFlip() {
   state.flipToken++; state.flipping = false;
@@ -681,7 +705,7 @@ function animateRecord(now) {
   } else if (tactile.sounding && !state.flipping && !audio.scratching && !reducedMotion.matches) {
     tactile.angle += 20 * dt;
   }
-  rotor.style.transform = `rotate(${tactile.angle % 360}deg)`;
+  if (!state.flipping) rotors[state.side].style.transform = `rotate(${tactile.angle % 360}deg)`;
   requestAnimationFrame(animateRecord);
 }
 
@@ -713,7 +737,8 @@ APP.items.forEach(item => {
     if (releaseOpening) return;
     const open = () => {
       releaseOpening = false;
-      cancelFlip(); state.item = item; state.side = 'A'; loadTrack(0); showScreen('player');
+      cancelFlip(); state.item = item; state.side = 'A'; tactile.angle = 0;
+      prepareRecordFaces(item); loadTrack(0); showScreen('player');
       button.classList.remove('is-opening');
     };
     const pointerActivation = event?.detail > 0 || ['mouse', 'touch', 'pen'].includes(event?.pointerType);

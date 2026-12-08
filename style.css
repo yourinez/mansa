@@ -59,7 +59,13 @@ button:focus-visible, input:focus-visible, .vinyl:focus-visible { outline: 2px s
 .vinyl { position: absolute; width: 170%; max-width: var(--lp-cap); aspect-ratio: 1; left: 50%; transform: translateX(-50%); bottom: 8px; perspective: 1300px; touch-action: none; border-radius: 50%; cursor: grab; -webkit-user-select: none; user-select: none; }
 .vinyl.is-touching { cursor: grabbing; }
 .vinyl-stage:has(.vinyl:focus-visible) { outline: 2px solid var(--accent); outline-offset: -5px; }
-.flip-plane { position: absolute; inset: 0; border-radius: 50%; transform-style: preserve-3d; }
+.flip-plane { position: absolute; inset: 0; border-radius: 50%; transform-style: preserve-3d; transform: rotateY(0deg); }
+.vinyl-face {
+  position: absolute; inset: 0; border-radius: 50%;
+  -webkit-backface-visibility: hidden; backface-visibility: hidden;
+  transform: rotateY(0deg);
+}
+.vinyl-face-back { transform: rotateY(180deg); }
 .vinyl-rotor { position: absolute; inset: 0; border-radius: 50%; will-change: transform; }
 .vinyl-rotor img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
 /* Grooves rotate with the marbling; reflection is a stationary sibling. */
