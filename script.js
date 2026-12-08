@@ -221,22 +221,56 @@ class VinylPCM {
 
 // Media-like controller so track navigation and visual layout stay independent.
 class VinylDeck extends EventTarget {
-  constructor() {
+  constructor(media = null) {
     super(); this.context = null; this.node = null; this.initializing = null;
     this.src = ''; this.duration = NaN; this.position = 0; this.paused = true;
     this.ready = false; this.ended = false; this.scratching = false;
     this.token = 0; this.intent = 0; this.stamp = 0; this.rate = 0;
     this.volume = 1; this.outputGain = null;
+    this.media = media;
+    this.scrubTarget = 0;
+    if (!media) return;
+    for (const event of ['loadedmetadata', 'durationchange', 'timeupdate']) {
+      media.addEventListener(event, () => {
+        if (!this.src || this.scratching) return;
+        this.duration = media.duration;
+        this.position = media.currentTime;
+        this.emit(event);
+      });
+    }
+    media.addEventListener('playing', () => {
+      if (!this.src || media.paused || this.scratching) return;
+      this.paused = false; this.ended = false; this.emit('playing');
+    });
+    media.addEventListener('pause', () => {
+      if (!this.src || !media.paused || this.scratching || this.paused || media.ended) return;
+      this.paused = true; this.emit('pause');
+    });
+    media.addEventListener('ended', () => {
+      if (!this.src || !media.ended || this.scratching) return;
+      this.paused = true; this.ended = true; this.emit('ended');
+    });
+    media.addEventListener('error', () => {
+      if (!this.src || !media.error) return;
+      this.paused = true; this.emit('error');
+    });
   }
   emit(type) { this.dispatchEvent(new Event(type)); }
   setVolume(value) {
     this.volume = Math.max(0, Math.min(1, Number(value)));
+    if (this.media) this.media.volume = this.volume;
     if (this.outputGain) this.outputGain.gain.setTargetAtTime(this.volume, this.context.currentTime, .015);
   }
-  get currentTime() { return this.position; }
+  get currentTime() { return this.media && !this.scratching ? this.media.currentTime : this.position; }
   set currentTime(value) {
-    if (!this.ready) return;
+    if (!Number.isFinite(this.duration)) return;
     this.position = Math.max(0, Math.min(this.duration, value)); this.ended = false;
+    if (this.media && !this.scratching) {
+      this.media.currentTime = this.position;
+      this.emit('timeupdate');
+      return;
+    }
+    if (this.scratching) this.scrubTarget = this.position;
     this.send({ type: 'seek', position: this.position }); this.emit('timeupdate');
   }
   getAttribute(name) { return name === 'src' ? this.src : null; }
@@ -273,7 +307,7 @@ class VinylDeck extends EventTarget {
       this.node.connect(this.outputGain);
       this.outputGain.connect(this.context.destination);
       this.context.onstatechange = () => {
-        if (['suspended', 'interrupted'].includes(this.context.state) && !this.paused) this.pause();
+        if (!this.media && ['suspended', 'interrupted'].includes(this.context.state) && !this.paused) this.pause();
       };
     })();
     return this.initializing;
@@ -285,10 +319,12 @@ class VinylDeck extends EventTarget {
       this.emit('loadedmetadata');
     }
     if (message.type === 'position') {
+      if (this.media && !this.scratching) return;
       this.position = message.position; this.rate = message.rate; this.stamp = performance.now();
       this.emit('timeupdate');
     }
     if (message.type === 'ended') {
+      if (this.media) return;
       this.paused = true; this.ended = true; this.emit('ended');
     }
   }
@@ -298,6 +334,11 @@ class VinylDeck extends EventTarget {
     this.position = 0; this.duration = NaN; this.error = null;
     this.send({ type: 'clear' }); this.emit('emptied');
     const token = this.token, path = this.src;
+    if (this.media) {
+      if (path) this.media.src = path;
+      else this.media.removeAttribute('src');
+      this.media.load();
+    }
     if (!path) { this.task = Promise.resolve(); return; }
     this.abort = new AbortController(); const signal = this.abort.signal;
     this.task = (async () => {
@@ -309,7 +350,7 @@ class VinylDeck extends EventTarget {
         if (token !== this.token) return;
         const buffer = await this.context.decodeAudioData(bytes);
         if (token !== this.token) return;
-        this.duration = buffer.duration;
+        if (!this.media) this.duration = buffer.duration;
         const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, i) => buffer.getChannelData(i).slice());
         await new Promise(resolve => {
           this.resolveLoad = resolve;
@@ -318,11 +359,22 @@ class VinylDeck extends EventTarget {
         });
       } catch (error) {
         if (token !== this.token || error.name === 'AbortError') return;
-        this.error = error; this.emit('error');
+        if (!this.media) { this.error = error; this.emit('error'); }
       }
     })();
   }
   async play() {
+    if (this.media) {
+      // Keep regular playback on the native media element so the OS can keep it
+      // playing while the page and its AudioContext are suspended in the background.
+      const intent = ++this.intent;
+      this.context?.resume().catch(() => {});
+      await this.media.play();
+      if (intent === this.intent && !this.media.paused) {
+        this.paused = false; this.ended = false; this.emit('playing');
+      }
+      return;
+    }
     if (this.error && this.src) this.load();
     const intent = ++this.intent, token = this.token;
     // initialize creates the context synchronously, then resume in this user gesture.
@@ -337,26 +389,43 @@ class VinylDeck extends EventTarget {
   }
   pause() {
     this.intent++; this.paused = true; this.scratching = false;
+    this.media?.pause();
     this.send({ type: 'pause' }); this.emit('pause');
   }
   beginScrub() {
-    if (!this.ready) return false;
+    if (!this.ready || !Number.isFinite(this.duration)) return false;
     this.context.resume().catch(() => {});
-    this.scratching = true; this.send({ type: 'grab' }); return true;
+    this.position = this.currentTime;
+    this.scrubTarget = this.position;
+    this.scratching = true;
+    if (this.media) {
+      this.media.pause();
+      this.send({ type: 'seek', position: this.position });
+    }
+    this.send({ type: 'grab' }); return true;
   }
   scrub(position, interval) {
     if (!this.scratching) return;
+    this.scrubTarget = position;
     this.send({ type: 'scrub', position, interval });
   }
   endScrub(resume = !this.paused) {
     if (!this.scratching) return;
     this.scratching = false; this.paused = !resume;
+    if (this.media) {
+      this.send({ type: 'pause' });
+      this.media.currentTime = this.scrubTarget;
+      if (resume) this.play().catch(() => { this.paused = true; this.emit('pause'); });
+      return;
+    }
     this.send({ type: 'release', resume });
   }
 }
 
 const $ = id => document.getElementById(id);
-const audio = new VinylDeck();
+const mediaSession = window.navigator?.mediaSession;
+try { if (window.navigator?.audioSession) window.navigator.audioSession.type = 'playback'; } catch {}
+const audio = new VinylDeck(mediaSession ? $('audio') : null);
 const record = $('vinyl');
 const flipHint = $('flip-hint');
 const flipHintKey = 'mansa:flip-hint-seen';
@@ -399,6 +468,7 @@ function resetTouch(immediate = false) {
   if (audio.scratching) audio.endScrub(pointer?.resume ?? !audio.paused);
 }
 function setPlaying(playing) {
+  if (mediaSession) mediaSession.playbackState = playing ? 'playing' : 'paused';
   tactile.sounding = playing;
   $('player').classList.toggle('is-playing', playing);
   $('play').setAttribute('aria-label', playing ? '일시정지' : '재생');
@@ -427,6 +497,12 @@ function loadTrack(index) {
   state.playRequest++;
   resetTouch(true); audio.pause(); state.track = index;
   const item = state.item, tracks = tracksFor(), track = tracks[index];
+  if (mediaSession && window.MediaMetadata) {
+    mediaSession.metadata = track ? new window.MediaMetadata({
+      title: track.title || `TRACK ${track.number}`, artist: track.artist || '', album: item.title,
+      artwork: [{ src: new URL(item.cover, document.baseURI).href, type: 'image/png' }],
+    }) : null;
+  }
   $('now-title').textContent = track ? (track.title || `TRACK ${track.number}`) : item.title;
   $('artist').textContent = track?.artist || '';
   $('track-number').textContent = track ? `${String(index + 1).padStart(2, '0')} / ${String(tracks.length).padStart(2, '0')}` : '';
@@ -472,6 +548,13 @@ function moveTrack(delta) {
 function flipRecord(direction = 1, resume = !audio.paused, lastTrack = false, targetIndex = null) {
   if (state.flipping || !state.item) return;
   hideFlipHint();
+  if (document.hidden) {
+    state.side = state.side === 'A' ? 'B' : 'A';
+    loadTrack(targetIndex ?? (lastTrack ? Math.max(0, tracksFor().length - 1) : 0));
+    tactile.angle = 0;
+    if (resume && tracksFor().length) play();
+    return;
+  }
   resetTouch(true); state.flipping = true; state.playRequest++; audio.pause(); updateControls();
   const token = ++state.flipToken, plane = $('flip-plane');
   const half = reducedMotion.matches ? 0 : 270;
@@ -606,6 +689,7 @@ function animateRecord(now) {
 // Screen navigation does not focus logo images (which invoked browser image outlines).
 function showScreen(id) {
   if (id !== 'player') {
+    if (mediaSession) { mediaSession.metadata = null; mediaSession.playbackState = 'none'; }
     closeTrackList(true, false);
     hideFlipHint();
   }
@@ -648,6 +732,17 @@ $('enter').onclick = enterLibrary; splashTimer = setTimeout(enterLibrary, 2000);
 $('back').onclick = () => { cancelFlip(); state.playRequest++; resetTouch(true); audio.pause(); showScreen('selection'); };
 $('play').onclick = togglePlayback;
 $('previous').onclick = () => moveTrack(-1); $('next').onclick = () => moveTrack(1);
+if (mediaSession) {
+  for (const [action, handler] of Object.entries({
+    play: () => { if (audio.paused && state.screen === 'player') play(); },
+    pause: () => { state.playRequest++; audio.pause(); },
+    previoustrack: () => moveTrack(-1),
+    nexttrack: () => moveTrack(1),
+    seekto: ({ seekTime }) => { if (Number.isFinite(seekTime)) audio.currentTime = seekTime; },
+  })) {
+    try { mediaSession.setActionHandler(action, handler); } catch { /* Action unavailable on this platform. */ }
+  }
+}
 $('seek').oninput = event => {
   if (!state.flipping && Number.isFinite(audio.duration)) { resetTouch(); audio.currentTime = event.target.value / 1000 * audio.duration; updateProgress(); }
 };
@@ -705,7 +800,7 @@ function openTrackList() {
   $('show-tracks').setAttribute('aria-expanded', 'true');
   const current = sheetRows.find(row => row.side === state.side && row.index === state.track);
   current?.button.scrollIntoView({ block: 'nearest' });
-  $('sheet-grip').focus({ preventScroll: true });
+  sheetContent.focus({ preventScroll: true });
 }
 function closeTrackList(immediate = false, restoreFocus = true) {
   clearTimeout(sheetCloseTimer); sheetCloseTimer = null;

@@ -62,7 +62,7 @@
 </main>
 <!-- Native dialog keeps keyboard focus in the sheet without changing audio state. -->
 <dialog id="track-dialog" class="track-dialog" aria-label="수록곡 목록">
-  <div id="sheet-content" class="sheet-content">
+  <div id="sheet-content" class="sheet-content" tabindex="-1" autofocus>
     <button id="sheet-grip" class="sheet-grip" aria-label="트랙 목록 닫기"><span aria-hidden="true"></span></button>
     <div id="sheet-tracks" class="sheet-tracks"></div>
   </div>
