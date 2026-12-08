@@ -141,7 +141,7 @@ input:disabled { opacity: .35; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .screen { animation: none; } .release-vinyl { transition: none; } }
 
 /* Master gain is independent of the PCM transport and scratch envelope. */
-.volume-control { display: flex; align-items: center; gap: 14px; margin-top: calc((var(--transport-gap) + 4px) * 1.2); height: 36px; flex-shrink: 0; color: var(--muted); }
+.volume-control { display: flex; align-items: center; gap: 14px; margin-top: calc((var(--transport-gap) + 4px) * 1.2 + 6px); height: 36px; flex-shrink: 0; color: var(--muted); }
 .volume-control svg { width: 20px; height: 20px; flex-shrink: 0; fill: currentColor; }
 .volume-control svg:first-child { width: 17px; }
 .volume-control input { flex: 1; min-width: 0; height: 32px; }
