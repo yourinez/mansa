@@ -118,7 +118,7 @@ input[type=range]::-moz-range-progress { height: 3px; background: var(--ink); }
 input[type=range]::-moz-range-thumb { width: 9px; height: 9px; border: 0; border-radius: 50%; background: var(--ink); }
 input:disabled { opacity: .35; cursor: default; }
 .times { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.transport { display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 250px; margin: var(--transport-gap) auto 0; flex-shrink: 0; }
+.transport { display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 250px; margin: calc(var(--transport-gap) + clamp(8px, 1.4dvh, 12px)) auto 0; flex-shrink: 0; }
 .transport .icon-button { width: 48px; height: 48px; }
 .transport .icon-button svg { width: 24px; height: 24px; }
 .transport .play { width: 58px; height: 58px; }
