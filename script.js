@@ -442,11 +442,8 @@ function showGestureHintsOnce() {
   if (gestureHintsShown) return;
   gestureHintsShown = true;
   flipHint.hidden = false;
-  gestureHintTimer = setTimeout(() => {
-    flipHint.hidden = true;
-    rotateHint.hidden = false;
-    gestureHintTimer = setTimeout(hideGestureHints, 2200);
-  }, 2200);
+  rotateHint.hidden = false;
+  gestureHintTimer = setTimeout(hideGestureHints, 6000);
 }
 const rotors = { A: $('vinyl-rotor-a'), B: $('vinyl-rotor-b') };
 const vinylImages = { A: $('vinyl-image-a'), B: $('vinyl-image-b') };
@@ -564,7 +561,6 @@ function prepareRecordFaces(item) {
 
 function flipRecord(direction = 1, resume = !audio.paused, lastTrack = false, targetIndex = null) {
   if (state.flipping || !state.item) return;
-  hideGestureHints();
   const nextSide = state.side === 'A' ? 'B' : 'A';
   const fromAngle = state.side === 'B' ? 180 : 0;
   const turn = direction * 180;
@@ -615,7 +611,6 @@ function angleAt(event) {
 }
 record.addEventListener('pointerdown', event => {
   if (event.button !== 0 || event.isPrimary === false || tactile.pointer || state.flipping) return;
-  hideGestureHints();
   event.preventDefault();
   // Unlock on pointerdown as well as the play button (iOS user-gesture policy).
   if (audio.context && audio.context.state !== 'running') audio.context.resume().catch(() => {});
